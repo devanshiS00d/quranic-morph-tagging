@@ -1,0 +1,4 @@
+split,chapters,verses,words,segments,unique_full_tags,oov_rate_%,ambiguous_token_rate_%
+train,80,4455,55944,92652,260,0.0,46.32
+dev,12,671,8486,14066,196,6.21,44.9
+test,22,1110,12999,21501,217,6.75,44.72
