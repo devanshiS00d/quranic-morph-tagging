@@ -17,13 +17,31 @@ STATS_PATH = Path("results/tables/data_stats.csv")
 
 LOC_RE = re.compile(r"\((\d+):(\d+):(\d+):(\d+)\)")
 PGN_RE = re.compile(r"^([123])?([MF])?([SDP])?$")   # person / gender / number, e.g. 3MS, FP, MD
+VFORM_RE = re.compile(r"^\((I|II|III|IV|V|VI|VII|VIII|IX|X|XI|XII)\)$")
 
 CASES = {"NOM", "ACC", "GEN"}
 ASPECTS = {"PERF", "IMPF", "IMPV"}
 KEYED = {"POS", "LEM", "ROOT", "MOOD"}
 
-# The grammatical features we predict, in a fixed order
-FEATURE_NAMES = ["person", "gender", "number", "case", "aspect", "mood", "voice"]
+# Features that make up the full tag (prediction targets), in a fixed order
+FEATURE_NAMES = ["person", "gender", "number", "case", "aspect", "mood", "voice", "state"]
+# Extra information kept for error analysis only (not predicted)
+EXTRA_NAMES = ["vform", "deriv", "sp"]
+
+
+def set_pgn(feats, code):
+    """Unpack a person/gender/number code like '3MP' into feats. Returns False if not a PGN code."""
+    m = PGN_RE.match(code)
+    if not code or not m:
+        return False
+    person, gender, number = m.groups()
+    if person:
+        feats["person"] = person
+    if gender:
+        feats["gender"] = gender
+    if number:
+        feats["number"] = number
+    return True
 
 
 def parse_features(feat_str):
@@ -34,28 +52,35 @@ def parse_features(feat_str):
     for p in parts[1:]:
         if not p:
             continue
+        if p.endswith("+"):                  # prefix markers (Al+, w:CONJ+, bi+ ...): the prefix's POS covers these
+            continue
         if ":" in p:
             key, val = p.split(":", 1)
             if key in KEYED:
                 feats[key.lower()] = val
+            elif key == "PRON":              # pronoun suffix, e.g. PRON:3MP
+                if not set_pgn(feats, val):
+                    unknown.append(p)
+            elif key == "SP":                # special groups, e.g. SP:kaAn, SP:<in~
+                feats["sp"] = val
             else:
                 unknown.append(p)
         elif p in CASES:
             feats["case"] = p
         elif p in ASPECTS:
             feats["aspect"] = p
-        elif p == "PASS":
-            feats["voice"] = "PASS"
-        elif PGN_RE.match(p):
-            person, gender, number = PGN_RE.match(p).groups()
-            if person:
-                feats["person"] = person
-            if gender:
-                feats["gender"] = gender
-            if number:
-                feats["number"] = number
+        elif p in ("PASS", "ACT"):
+            feats["voice"] = p
+        elif p == "INDEF":
+            feats["state"] = "INDEF"
+        elif p in ("PCPL", "VN"):            # participle / verbal noun
+            feats["deriv"] = p
+        elif VFORM_RE.match(p):              # verb form (I)..(XII)
+            feats["vform"] = p.strip("()")
+        elif set_pgn(feats, p):
+            pass
         else:
-            unknown.append(p)                # e.g. prefix markers like 'bi+', verb form '(IV)'
+            unknown.append(p)
     feats["unknown"] = unknown
     return feats
 
@@ -81,7 +106,7 @@ def read_corpus(path):
                 "chapter": ch, "verse": v, "word": w, "segment": s,
                 "form": form,
                 "pos": pos,
-                **{k: feats[k] for k in FEATURE_NAMES if k in feats},
+                **{k: feats[k] for k in FEATURE_NAMES + EXTRA_NAMES if k in feats},
                 "seg_type": feats["seg_type"],
                 "full_tag": full_tag(pos, feats),
                 "unknown": feats["unknown"],
