@@ -1,1 +1,0 @@
-# quranic-morph-tagging
