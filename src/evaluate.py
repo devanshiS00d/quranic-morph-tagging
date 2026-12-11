@@ -81,12 +81,13 @@ def evaluate(gold_verses, pred_verses, train_forms):
                     app_total[f] += 1
                     app_ok[f] += (g[f] == p.get(f))
 
-    results = {
+        results = {
         "full_tag_acc": 100 * full_ok / total,
         "oov_full_tag_acc": 100 * oov_ok / oov_total if oov_total else float("nan"),
     }
-    for f in FEATURES:
-        if app_total[f]:
-            results[f"{f}_applicable_acc"] = 100 * app_ok[f] / app_total[f]
-
-    return {k: round(v, 2) for k, v in results.items()}
+        for f in FEATURES:
+            results[f"{f}_acc"] = 100 * feat_ok[f] / total
+        for f in FEATURES:
+            if app_total[f]:
+                results[f"{f}_applicable_acc"] = 100 * app_ok[f] / app_total[f]
+        return {k: round(v, 2) for k, v in results.items()}
