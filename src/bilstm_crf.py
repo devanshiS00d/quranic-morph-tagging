@@ -1,7 +1,7 @@
 """
  4: BiLSTM-CRF tagger with a character CNN 
 (the Project 2 architecture, batched so it can train on the whole Quran in reasonable time).
-
++ this i the strucure for the following
     segment ──► word embedding ─┐
             └─► char CNN ───────┴─► BiLSTM over the verse ─► emission scores ─► CRF ─► tags
 """
@@ -259,7 +259,7 @@ class BiLSTMCRFTagger:
 
     def predict(self, verses):
         self.model.eval()
-        
+
         out = [None] * len(verses)
         for idx in length_batches(verses, 64, shuffle=False):
             words, chars, _, mask = make_batch([verses[i] for i in idx], self.vocabs, self.device)
