@@ -1,9 +1,11 @@
 """
 Phase 5: CAMeLBERT (Classical Arabic) fine-tuned as a segment-level tagger.
 
-Two variants, differing only in `use_chars`:
+Two variants and a control:
   bert_strip: BERT reads the text without vowel marks, as in its pretraining.
   bert_chars: the same, plus a character CNN over the original, fully voweled form.
+  bert_chars_novowels: the CNN without vowel marks (`cnn_vowels=False`). It separates what the
+              vowels add from what reading letter by letter adds.
 BERT's vocabulary has no vowel marks (a voweled word becomes [UNK]), so the CNN is
 how the case endings written in those marks reach the classifier.
 
@@ -111,6 +113,11 @@ def chunk_verse(verse, encoder, max_len=512):
     return chunks + [cur] if cur else chunks
 
 
+# Short vowels, tanween, shadda, sukun, and two recitation marks that often follow tanween,
+# so they would hint at it
+VOWEL_MARKS = re.compile(r"[aiuFNK~o\[\]]")
+
+
 def build_char_vocab(train):
     chars = sorted({c for v in train for s in v for c in s["form"]})
     # ^^ and $$ mark the start and end of a segment, so the CNN can tell a final vowel
@@ -118,7 +125,7 @@ def build_char_vocab(train):
     return {c: i for i, c in enumerate(["<PAD>", "<UNK>", "^^", "$$"] + chars)}
 
 
-def make_batch(chunks, encoder, char_vocab, tag_id, device="cpu"):
+def make_batch(chunks, encoder, char_vocab, tag_id, device="cpu", cnn_vowels=True):
     """Pad a list of chunks. `first` holds the position of each segment's first subword."""
     tok = encoder.tok
     ids, first, chars, labels = [], [], [], []
@@ -127,10 +134,11 @@ def make_batch(chunks, encoder, char_vocab, tag_id, device="cpu"):
         for seg in chunk:
             pos.append(len(row))
             row += encoder.ids(seg["form"])
+        forms = [s["form"] if cnn_vowels else VOWEL_MARKS.sub("", s["form"]) for s in chunk]
         ids.append(row + [tok.sep_token_id])
         first.append(pos)
-        chars.append([[char_vocab["^^"]] + [char_vocab.get(c, char_vocab["<UNK>"]) for c in s["form"]]
-                      + [char_vocab["$$"]] for s in chunk])
+        chars.append([[char_vocab["^^"]] + [char_vocab.get(c, char_vocab["<UNK>"]) for c in form]
+                      + [char_vocab["$$"]] for form in forms])
         labels.append([tag_id.get(s["full_tag"], IGNORE) for s in chunk])
 
     B, L, S = len(chunks), max(map(len, ids)), max(map(len, first))
@@ -204,7 +212,8 @@ def length_batches(chunks, batch_size, shuffle):
 
 class BertTagger:
     def __init__(self, use_chars=True, epochs=5, batch_size=16, lr=3e-5, head_lr=1e-3,
-                 patience=2, seed=0, device=None):
+                 patience=2, seed=0, device=None, cnn_vowels=True):
+        self.cnn_vowels = cnn_vowels           # False: hide the vowel marks from the CNN (control)
         self.use_chars, self.epochs, self.batch_size = use_chars, epochs, batch_size
         self.lr, self.head_lr = lr, head_lr    # BERT is pretrained: small steps. New layers: big ones
         self.patience, self.seed = patience, seed
@@ -240,7 +249,7 @@ class BertTagger:
             self.model.train()
             for idx in length_batches(chunks, self.batch_size, shuffle=True):
                 batch = make_batch([chunks[i] for i in idx], self.encoder, self.char_vocab,
-                                   self.tag_id, self.device)
+                                   self.tag_id, self.device, self.cnn_vowels)
                 with torch.autocast("cuda", dtype=torch.float16, enabled=fp16):
                     _, loss = self.model(**batch)
                 opt.zero_grad()
@@ -278,7 +287,7 @@ class BertTagger:
         done = [None] * len(pieces)
         for idx in length_batches([c for _, c in pieces], 64, shuffle=False):
             batch = make_batch([pieces[j][1] for j in idx], self.encoder, self.char_vocab,
-                               self.tag_id, self.device)
+                               self.tag_id, self.device, self.cnn_vowels)
             batch.pop("labels")
             best = self.model(**batch)[0].argmax(-1).tolist()
             for j, row in zip(idx, best):
@@ -291,12 +300,14 @@ class BertTagger:
 
     def save(self, path):
         torch.save({"state": self.model.state_dict(), "tags": self.tags,
-                    "char_vocab": self.char_vocab, "use_chars": self.use_chars}, path)
+                    "char_vocab": self.char_vocab, "use_chars": self.use_chars,
+                    "cnn_vowels": self.cnn_vowels}, path)
 
     @classmethod
     def load(cls, path, device=None):
         ckpt = torch.load(path, map_location="cpu", weights_only=True)
-        self = cls(use_chars=ckpt["use_chars"], device=device)
+        self = cls(use_chars=ckpt["use_chars"], device=device,
+                   cnn_vowels=ckpt.get("cnn_vowels", True))     # older checkpoints predate the control
         self.tags, self.char_vocab = ckpt["tags"], ckpt["char_vocab"]
         self.tag_id = {t: i for i, t in enumerate(self.tags)}
         # only the architecture is needed here: the fine-tuned weights come from the checkpoint
