@@ -10,11 +10,15 @@ how the case endings written in those marks reach the classifier.
     segment --> unvoweled Arabic --> BERT (first subword) --+--> linear --> tag
             --> voweled Buckwalter --> char CNN ------------+
 """
+import random
 import re
+import time
 
 import torch
 import torch.nn as nn
-from transformers import AutoModel
+from transformers import AutoConfig, AutoModel, AutoTokenizer, get_linear_schedule_with_warmup
+
+from src.evaluate import evaluate
 
 MODEL_NAME = "CAMeL-Lab/bert-base-arabic-camelbert-ca"
 IGNORE = -100                      # label id skipped by the loss (padding, unseen tags)
@@ -182,3 +186,122 @@ class BertSegmentModel(nn.Module):
 
 def load_bert(name=MODEL_NAME):
     return AutoModel.from_pretrained(name, add_pooling_layer=False)
+
+
+# ----------------------------------------------------------------------------
+# 4. Training / prediction wrapper with the same fit / predict API as the other taggers
+# ----------------------------------------------------------------------------
+def length_batches(chunks, batch_size, shuffle):
+    """Batches of chunk indices. Similar lengths go together so little padding is wasted."""
+    noise = (lambda: random.uniform(0.9, 1.1)) if shuffle else (lambda: 1)   # vary them per epoch
+    keys = [len(c) * noise() for c in chunks]
+    order = sorted(range(len(chunks)), key=keys.__getitem__)
+    batches = [order[i:i + batch_size] for i in range(0, len(order), batch_size)]
+    if shuffle:
+        random.shuffle(batches)
+    return batches
+
+
+class BertTagger:
+    def __init__(self, use_chars=True, epochs=5, batch_size=16, lr=3e-5, head_lr=1e-3,
+                 patience=2, seed=0, device=None):
+        self.use_chars, self.epochs, self.batch_size = use_chars, epochs, batch_size
+        self.lr, self.head_lr = lr, head_lr    # BERT is pretrained: small steps. New layers: big ones
+        self.patience, self.seed = patience, seed
+        self.device = device or ("cuda" if torch.cuda.is_available() else
+                                 "mps" if torch.backends.mps.is_available() else "cpu")
+        self.encoder = SegmentEncoder(AutoTokenizer.from_pretrained(MODEL_NAME))
+
+    def fit(self, train, dev):
+        random.seed(self.seed)
+        torch.manual_seed(self.seed)
+
+        self.tags = sorted({s["full_tag"] for v in train for s in v})     # train only
+        self.tag_id = {t: i for i, t in enumerate(self.tags)}
+        self.char_vocab = build_char_vocab(train)
+        train_forms = {s["form"] for v in train for s in v}
+        self.model = BertSegmentModel(load_bert(), len(self.tags), len(self.char_vocab),
+                                      self.use_chars).to(self.device)
+
+        chunks = [c for v in train for c in chunk_verse(v, self.encoder)]
+        new = [p for n, p in self.model.named_parameters() if not n.startswith("bert.")]
+        opt = torch.optim.AdamW([{"params": self.model.bert.parameters(), "lr": self.lr},
+                                 {"params": new, "lr": self.head_lr}], weight_decay=0.01)
+        steps = self.epochs * len(length_batches(chunks, self.batch_size, False))
+        # learning rates climb for the first 10% of steps, then fall to 0
+        schedule = get_linear_schedule_with_warmup(opt, steps // 10, steps)
+        fp16 = self.device == "cuda"           # half precision: faster on GPU; the scaler keeps it stable
+        scaler = torch.amp.GradScaler("cuda", enabled=fp16)
+        print(f"device={self.device}  tags={len(self.tags)}  chunks={len(chunks)}  steps={steps}")
+
+        self.history, best_acc, best_state, bad_epochs = [], -1.0, None, 0
+        for epoch in range(1, self.epochs + 1):
+            t0, total, n_seg = time.time(), 0.0, 0
+            self.model.train()
+            for idx in length_batches(chunks, self.batch_size, shuffle=True):
+                batch = make_batch([chunks[i] for i in idx], self.encoder, self.char_vocab,
+                                   self.tag_id, self.device)
+                with torch.autocast("cuda", dtype=torch.float16, enabled=fp16):
+                    _, loss = self.model(**batch)
+                opt.zero_grad()
+                scaler.scale(loss).backward()
+                scaler.unscale_(opt)
+                nn.utils.clip_grad_norm_(self.model.parameters(), 1.0)
+                scaler.step(opt)
+                scaler.update()
+                schedule.step()
+                n = sum(len(chunks[i]) for i in idx)
+                total, n_seg = total + loss.item() * n, n_seg + n
+
+            acc = evaluate(dev, self.predict(dev), train_forms)["full_tag_acc"]
+            self.history.append({"epoch": epoch, "train_loss": round(total / n_seg, 4),
+                                 "dev_full_tag_acc": acc, "seconds": round(time.time() - t0)})
+            print(self.history[-1], flush=True)
+            if acc > best_acc:
+                best_acc, bad_epochs = acc, 0
+                best_state = {k: v.detach().cpu().clone() for k, v in self.model.state_dict().items()}
+            else:
+                bad_epochs += 1
+                if bad_epochs >= self.patience:
+                    print(f"no dev improvement for {self.patience} epochs: stopping")
+                    break
+
+        self.model.load_state_dict(best_state)                 # keep the best epoch, not the last
+        self.best_dev_acc = best_acc
+        return self
+
+    @torch.no_grad()
+    def predict(self, verses):
+        """List of verses -> list of lists of full tags, same shape."""
+        self.model.eval()
+        pieces = [(i, c) for i, v in enumerate(verses) for c in chunk_verse(v, self.encoder)]
+        done = [None] * len(pieces)
+        for idx in length_batches([c for _, c in pieces], 64, shuffle=False):
+            batch = make_batch([pieces[j][1] for j in idx], self.encoder, self.char_vocab,
+                               self.tag_id, self.device)
+            batch.pop("labels")
+            best = self.model(**batch)[0].argmax(-1).tolist()
+            for j, row in zip(idx, best):
+                done[j] = [self.tags[t] for t in row[:len(pieces[j][1])]]     # cut the padding
+        out = [[] for _ in verses]
+        for (i, _), tags in zip(pieces, done):                 # stitch chunks back into verses
+            out[i] += tags
+        assert [len(p) for p in out] == [len(v) for v in verses], "prediction length mismatch"
+        return out
+
+    def save(self, path):
+        torch.save({"state": self.model.state_dict(), "tags": self.tags,
+                    "char_vocab": self.char_vocab, "use_chars": self.use_chars}, path)
+
+    @classmethod
+    def load(cls, path, device=None):
+        ckpt = torch.load(path, map_location="cpu", weights_only=True)
+        self = cls(use_chars=ckpt["use_chars"], device=device)
+        self.tags, self.char_vocab = ckpt["tags"], ckpt["char_vocab"]
+        self.tag_id = {t: i for i, t in enumerate(self.tags)}
+        # only the architecture is needed here: the fine-tuned weights come from the checkpoint
+        bert = AutoModel.from_config(AutoConfig.from_pretrained(MODEL_NAME), add_pooling_layer=False)
+        self.model = BertSegmentModel(bert, len(self.tags), len(self.char_vocab), self.use_chars)
+        self.model.load_state_dict(ckpt["state"])
+        self.model.to(self.device)
+        return self
