@@ -1,0 +1,7 @@
+model,seed,full_tag_acc,oov_full_tag_acc,pos_applicable_acc,person_applicable_acc,gender_applicable_acc,number_applicable_acc,case_applicable_acc,aspect_applicable_acc,mood_applicable_acc,voice_applicable_acc,state_applicable_acc
+bert_strip,0,93.76,72.18,97.27,98.76,99.21,98.99,93.72,98.89,87.86,86.54,98.75
+bert_strip,1,93.52,71.35,97.23,98.6,99.13,98.83,93.48,99.01,87.64,84.29,98.3
+bert_strip,2,93.35,71.76,97.12,98.23,99.13,98.25,93.75,98.89,88.3,84.01,98.89
+bert_chars,0,94.92,78.31,97.3,98.99,99.2,99.06,96.01,99.2,89.4,90.6,99.34
+bert_chars,1,95.01,78.44,97.4,99.09,99.3,98.97,95.88,99.41,91.17,89.2,99.12
+bert_chars,2,94.8,77.75,97.32,98.91,99.19,98.85,96.01,99.44,88.96,88.64,99.48

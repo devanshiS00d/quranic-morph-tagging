@@ -1,0 +1,3 @@
+,full_tag_acc,oov_full_tag_acc,pos_applicable_acc,person_applicable_acc,gender_applicable_acc,number_applicable_acc,case_applicable_acc,aspect_applicable_acc,mood_applicable_acc,voice_applicable_acc,state_applicable_acc
+bert_strip,93.76,72.18,97.27,98.76,99.21,98.99,93.72,98.89,87.86,86.54,98.75
+bert_chars,94.92,78.31,97.3,98.99,99.2,99.06,96.01,99.2,89.4,90.6,99.34

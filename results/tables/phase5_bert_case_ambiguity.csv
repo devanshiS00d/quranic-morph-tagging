@@ -1,0 +1,7 @@
+spelling,cases,bert_strip,bert_chars_novowels,bert_chars
+same spelling,ACC/GEN,50.3,49.3,52.0
+same spelling,ACC/NOM,48.3,48.3,48.7
+same spelling,GEN/NOM,21.0,20.7,22.3
+spelling differs,ACC/GEN,43.3,40.7,28.7
+spelling differs,ACC/NOM,92.3,102.3,23.0
+spelling differs,GEN/NOM,65.7,62.7,25.0
