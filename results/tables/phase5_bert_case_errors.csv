@@ -1,0 +1,10 @@
+gold,predicted,bert_strip,bert_chars
+ACC,GEN,51,43
+NOM,ACC,80,29
+NOM,GEN,51,28
+GEN,none,5,6
+GEN,ACC,43,39
+GEN,NOM,31,21
+ACC,NOM,56,37
+ACC,none,11,9
+NOM,none,12,4
