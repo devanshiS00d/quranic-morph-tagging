@@ -1,0 +1,184 @@
+"""
+Phase 5: CAMeLBERT (Classical Arabic) fine-tuned as a segment-level tagger.
+
+Two variants, differing only in `use_chars`:
+  bert_strip: BERT reads the text without vowel marks, as in its pretraining.
+  bert_chars: the same, plus a character CNN over the original, fully voweled form.
+BERT's vocabulary has no vowel marks (a voweled word becomes [UNK]), so the CNN is
+how the case endings written in those marks reach the classifier.
+
+    segment --> unvoweled Arabic --> BERT (first subword) --+--> linear --> tag
+            --> voweled Buckwalter --> char CNN ------------+
+"""
+import re
+
+import torch
+import torch.nn as nn
+from transformers import AutoModel
+
+MODEL_NAME = "CAMeL-Lab/bert-base-arabic-camelbert-ca"
+IGNORE = -100                      # label id skipped by the loss (padding, unseen tags)
+
+# ----------------------------------------------------------------------------
+# 1. Buckwalter -> the unvoweled spelling BERT was trained on
+# ----------------------------------------------------------------------------
+LETTERS = dict(zip("'|>&<}AbptvjHxd*rzs$SDTZEgfqklmnhwYy{",
+                   "ءآأؤإئابةتثجحخدذرزسشصضطظعغفقكلمنهوىيا"))   # { (alef wasla) -> plain alef
+LETTERS[" "] = " "                            # one form has two words: <ilo yaAsiyna
+MARKS = set("FNKaui:@\"[;,.!-+%]")            # vowels and recitation marks: dropped
+
+# ` is a long "a" the Quran writes as a small mark; modern Arabic writes a full alef:
+# kita`b -> كتاب. The exceptions are a few common words still written without it:
+# this/these, that, but, god, the Merciful, those
+NO_ALEF = re.compile(r"^(ha(?=`(?:\*|&u))|\*a(?=`li)|la(?=`kin)|<ila(?=`h)|raHma(?=`n)|>uw@?la(?=`}))`")
+
+
+def hamza_carrier(m):
+    """
+    # is a hamza written without a carrier letter. Modern spelling picks the carrier
+    from the vowels around it: i beats u beats a.
+    """
+    before, after, rest = m.group(1), m.group(2), m.group(3)
+    final = not re.search("[A-Za-z`{}<>&']", re.sub("[aiuFNK]", "", after + rest))
+    near = before if final and before else before + after     # at the end only `before` counts
+    if re.search("[iyK]", near):
+        hamza = "}"
+    elif "u" in near and before:
+        hamza = "&"
+    elif final and before in ("A", "`", "w", ","):
+        hamza = "'"
+    else:
+        hamza = ">"
+    return before + hamza + after + rest
+
+
+def to_unvoweled(form):
+    """Buckwalter form -> modern unvoweled Arabic spelling."""
+    # The Quran leaves the dots off a final y, making it look like the long-a letter Y.
+    # It is a real y on its own ("my"), after i, or with a vowel or sukun: fiY -> في, but EalaY` -> على
+    form = re.sub(r"Yi\.\^?$", "yy", form)     # yuHoYi. -> يحيي
+    form = re.sub("^Y|(?<=i)Y|Y(?=~?[aiuo])", "y", form)
+    form = form.replace(".~", "y")            # wali.~i -> ولي
+    form = re.sub("[~o^_]", "", form)         # shadda, sukun, madda, tatweel
+    form = re.sub("(.?)#(.?)(.*)", hamza_carrier, form)
+    form = NO_ALEF.sub(r"\1", form)           # ha`*aA -> هذا
+    form = form.replace("w`", "A")            # Salaw`p -> صلاة
+    form = re.sub("Y`$", "Y", form).replace("Y`", "A")     # muwsaY` -> موسى, tawraY`p -> توراة
+    form = form.replace("`", "A")
+    form = re.sub(r"\.(?=[aiuFNK]*[^aiuFNK])", "y", form)  # small yeh / waw inside a word
+    form = re.sub(r",(?=[aiuFNK]*[^aiuFNK])", "w", form)
+    unknown = set(form) - set(LETTERS) - MARKS
+    if unknown:
+        raise ValueError(f"unmapped characters {unknown} in form {form!r}")
+    text = "".join(LETTERS[ch] for ch in form if ch in LETTERS)
+    return re.sub("[ءأ]ا(?=.)", "آ", text)     # hamza + alef -> آ, except at the end
+
+
+class SegmentEncoder:
+    """Segment form -> subwords of its unvoweled spelling (cached, since forms repeat a lot)."""
+
+    def __init__(self, tokenizer):
+        self.tok = tokenizer
+        self.cache = {}
+
+    def pieces(self, form):
+        if form not in self.cache:
+            # An empty form (or one with only marks) would vanish: [MASK] keeps its place
+            self.cache[form] = self.tok.tokenize(to_unvoweled(form)) or [self.tok.mask_token]
+        return self.cache[form]
+
+    def ids(self, form):
+        return self.tok.convert_tokens_to_ids(self.pieces(form))
+
+
+# ----------------------------------------------------------------------------
+# 2. Verses -> batches
+# ----------------------------------------------------------------------------
+def chunk_verse(verse, encoder, max_len=512):
+    """Split a verse at segment boundaries so every chunk fits in BERT (with [CLS], [SEP])."""
+    chunks, cur, n = [], [], 0
+    for seg in verse:
+        k = len(encoder.ids(seg["form"]))
+        if cur and n + k > max_len - 2:
+            chunks.append(cur)
+            cur, n = [], 0
+        cur.append(seg)
+        n += k
+    return chunks + [cur] if cur else chunks
+
+
+def build_char_vocab(train):
+    chars = sorted({c for v in train for s in v for c in s["form"]})
+    # ^^ and $$ mark the start and end of a segment, so the CNN can tell a final vowel
+    # (often the case ending) from the same vowel in the middle
+    return {c: i for i, c in enumerate(["<PAD>", "<UNK>", "^^", "$$"] + chars)}
+
+
+def make_batch(chunks, encoder, char_vocab, tag_id, device="cpu"):
+    """Pad a list of chunks. `first` holds the position of each segment's first subword."""
+    tok = encoder.tok
+    ids, first, chars, labels = [], [], [], []
+    for chunk in chunks:
+        row, pos = [tok.cls_token_id], []
+        for seg in chunk:
+            pos.append(len(row))
+            row += encoder.ids(seg["form"])
+        ids.append(row + [tok.sep_token_id])
+        first.append(pos)
+        chars.append([[char_vocab["^^"]] + [char_vocab.get(c, char_vocab["<UNK>"]) for c in s["form"]]
+                      + [char_vocab["$$"]] for s in chunk])
+        labels.append([tag_id.get(s["full_tag"], IGNORE) for s in chunk])
+
+    B, L, S = len(chunks), max(map(len, ids)), max(map(len, first))
+    W = max(len(c) for row in chars for c in row)
+    batch = {
+        "input_ids": torch.full((B, L), tok.pad_token_id),
+        "attention_mask": torch.zeros(B, L, dtype=torch.long),
+        "first": torch.zeros(B, S, dtype=torch.long),
+        "chars": torch.zeros(B, S, W, dtype=torch.long),
+        "labels": torch.full((B, S), IGNORE),
+    }
+    for b in range(B):
+        batch["input_ids"][b, :len(ids[b])] = torch.tensor(ids[b])
+        batch["attention_mask"][b, :len(ids[b])] = 1
+        batch["first"][b, :len(first[b])] = torch.tensor(first[b])
+        batch["labels"][b, :len(labels[b])] = torch.tensor(labels[b])
+        for s, c in enumerate(chars[b]):
+            batch["chars"][b, s, :len(c)] = torch.tensor(c)
+    return {k: v.to(device) for k, v in batch.items()}
+
+
+# ----------------------------------------------------------------------------
+# 3. Model
+# ----------------------------------------------------------------------------
+class BertSegmentModel(nn.Module):
+    def __init__(self, bert, n_tags, n_chars, use_chars, char_dim=30, n_filters=50, dropout=0.1):
+        super().__init__()
+        self.bert, self.use_chars = bert, use_chars
+        self.dropout = nn.Dropout(dropout)
+        if use_chars:                         # same char CNN design as the BiLSTM-CRF (phase 4)
+            self.char_emb = nn.Embedding(n_chars, char_dim, padding_idx=0)
+            self.char_cnn = nn.Conv1d(char_dim, n_filters, kernel_size=3, padding=1)
+        self.out = nn.Linear(bert.config.hidden_size + (n_filters if use_chars else 0), n_tags)
+
+    def forward(self, input_ids, attention_mask, first, chars, labels=None):
+        """Returns (logits of shape batch x segments x tags, loss or None)."""
+        h = self.bert(input_ids=input_ids, attention_mask=attention_mask).last_hidden_state
+        h = h.gather(1, first.unsqueeze(2).expand(-1, -1, h.size(2)))   # one vector per segment
+        if self.use_chars:
+            B, S, W = chars.shape
+            c = self.char_emb(chars.view(B * S, W)).transpose(1, 2)
+            c = torch.relu(self.char_cnn(c))
+            # zero out padding, or a word's score would depend on the longest word in its batch
+            c = c.masked_fill(chars.view(B * S, 1, W) == 0, 0.0).max(dim=2).values.view(B, S, -1)
+            h = torch.cat([h, c], dim=2)
+        logits = self.out(self.dropout(h))
+        loss = None
+        if labels is not None:
+            loss = nn.functional.cross_entropy(logits.flatten(0, 1), labels.flatten(),
+                                               ignore_index=IGNORE)
+        return logits, loss
+
+
+def load_bert(name=MODEL_NAME):
+    return AutoModel.from_pretrained(name, add_pooling_layer=False)
