@@ -32,3 +32,4 @@ or run `notebooks/01_data_exploration.ipynb`.
 ## Team
 - Devanshi Sood
 - Faris Hamdi
+- Helen Stepens
