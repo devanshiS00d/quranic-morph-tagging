@@ -1,0 +1,10 @@
+model,seed,full_tag_acc,oov_full_tag_acc,pos_applicable_acc,person_applicable_acc,gender_applicable_acc,number_applicable_acc,case_applicable_acc,aspect_applicable_acc,mood_applicable_acc,voice_applicable_acc,state_applicable_acc
+bilstm_crf,0,93.52,69.7,96.46,98.67,98.52,97.72,95.43,98.45,87.2,87.38,99.93
+bilstm_crf,1,93.15,67.7,96.52,98.26,98.47,97.05,95.16,98.42,89.62,87.24,99.71
+bilstm_crf,2,92.34,65.15,95.86,97.77,98.14,96.23,95.32,97.99,87.2,82.33,99.85
+bilstm_crf_no_chars,0,88.51,31.06,95.15,93.9,94.61,93.5,88.17,91.41,79.03,59.47,96.46
+bilstm_crf_no_chars,1,88.47,29.82,94.91,93.97,95.16,92.9,87.95,90.48,80.13,59.89,94.91
+bilstm_crf_no_chars,2,88.05,30.99,94.72,93.85,94.69,92.58,87.45,90.51,78.81,56.1,95.43
+bilstm_no_crf,0,93.2,70.66,96.41,98.6,98.5,97.74,95.21,98.58,87.42,87.24,99.93
+bilstm_no_crf,1,92.93,66.18,96.28,98.05,98.37,97.11,95.12,98.55,90.95,85.27,99.85
+bilstm_no_crf,2,92.91,68.6,96.17,98.08,98.38,97.15,95.47,98.55,88.3,83.87,99.85
