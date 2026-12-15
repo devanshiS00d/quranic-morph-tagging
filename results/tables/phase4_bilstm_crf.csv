@@ -1,0 +1,2 @@
+,full_tag_acc,oov_full_tag_acc,pos_applicable_acc,person_applicable_acc,gender_applicable_acc,number_applicable_acc,case_applicable_acc,aspect_applicable_acc,mood_applicable_acc,voice_applicable_acc,state_applicable_acc
+bilstm_crf,93.54,70.18,96.5,98.62,98.51,97.71,95.4,98.45,87.42,87.52,99.93
