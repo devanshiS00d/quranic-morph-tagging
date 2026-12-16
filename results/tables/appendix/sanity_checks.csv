@@ -1,0 +1,32 @@
+model,quantity,expected,got,status,note
+Lookup,full-tag,85.0,85.0,ok,
+Lookup,unseen,28.31,28.31,ok,
+Lookup,errors,3226,3226.0,ok,
+HMM,full-tag,85.86,85.86,ok,
+HMM,unseen,20.87,20.87,ok,
+HMM,errors,3040,3040.0,ok,
+CRF,full-tag,92.41,92.41,ok,
+CRF,unseen,59.92,59.92,ok,
+CRF,errors,1633,1633.0,ok,
+BiLSTM-CRF (no CNN),full-tag,88.34,88.34,ok,seed 0 from phase4_bilstm_seeds.csv
+BiLSTM-CRF (no CNN),unseen,30.62,30.62,ok,seed 0 from phase4_bilstm_seeds.csv
+BiLSTM-CRF + CNN,full-tag,93.0,93.0,ok,
+BiLSTM-CRF + CNN,unseen,67.52,67.52,ok,
+BiLSTM-CRF + CNN,errors (~),1505,1504.67,ok,
+BiLSTM + CNN (no CRF),full-tag,93.01,93.01,ok,seed 0 from phase4_bilstm_seeds.csv
+BiLSTM + CNN (no CRF),unseen,68.48,68.48,ok,seed 0 from phase4_bilstm_seeds.csv
+BERT,full-tag,93.54,93.54,ok,
+BERT,unseen,71.76,71.76,ok,
+BERT,errors (~),1388,1387.67,ok,
+BERT + CNN (no vowels),full-tag,93.69,93.69,ok,
+BERT + CNN (no vowels),unseen,72.45,72.45,ok,
+BERT + CNN,full-tag,94.91,94.91,ok,
+BERT + CNN,unseen,78.17,78.17,ok,
+BERT + CNN,errors (~),1094,1094.33,ok,
+CRF,case applicable,95.47,95.47,ok,
+BERT,case applicable,93.65,93.65,ok,
+BERT + CNN,case applicable,95.97,95.97,ok,
+BERT,voice applicable,84.95,84.95,ok,
+BERT + CNN,voice applicable,89.48,89.48,ok,
+CRF,errors == phase3_crf_errors.csv,identical,identical,ok,
+BiLSTM (all),seeds == phase4_bilstm_seeds.csv,identical,identical,ok,

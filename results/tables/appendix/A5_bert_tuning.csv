@@ -1,0 +1,7 @@
+variant,lr,epoch,dev_full_tag_acc
+chars,2e-05,4,94.31
+chars,3e-05,4,94.41
+chars,5e-05,5,94.44
+strip,2e-05,4,92.86
+strip,3e-05,5,93.31
+strip,5e-05,5,93.49
