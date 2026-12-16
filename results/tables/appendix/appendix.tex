@@ -1,0 +1,221 @@
+\appendix
+\section{Additional Results}
+\label{sec:appendix}
+
+Table~\ref{tab:app-perfeat} reports test accuracy on each morphological feature, counted over segments whose gold tag carries that feature.
+Table~\ref{tab:app-seeds} lists test full-tag and unseen-form accuracy for every seed of each neural model.
+Table~\ref{tab:app-errshare} gives each model's number of full-tag errors and the share of them that involve each feature.
+Table~\ref{tab:app-confusions} lists the five most frequent gold-to-predicted full-tag confusions for six models.
+Table~\ref{tab:app-tuning} shows BERT dev accuracy for each learning rate tried.
+Figure~\ref{fig:app-curves} plots dev full-tag accuracy after each training epoch.
+Table~\ref{tab:app-freq} and Figure~\ref{fig:app-freq} break test accuracy down by how often a segment's form occurs in training.
+Figure~\ref{fig:app-tags} shows how many training segments carry each full tag.
+Table~\ref{tab:app-pos} reports full-tag accuracy on the eight most frequent gold parts of speech.
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccccccccc}
+\toprule
+Model & POS & Person & Gender & Number & Case & Aspect & Mood & Voice & State \\
+\midrule
+Lookup & 92.22 & 88.86 & 96.39 & 91.86 & 90.74 & 88.50 & 51.88 & 70.27 & 99.78 \\
+HMM & 93.73 & 92.84 & 94.92 & 92.87 & 83.60 & 88.38 & 66.67 & 56.80 & 91.74 \\
+CRF & 96.11 & 97.29 & 98.37 & 97.17 & 95.47 & 97.99 & 86.53 & 77.28 & 99.93 \\
+BiLSTM-CRF + CNN & 96.28 & 98.23 & 98.38 & 97.00 & 95.30 & 98.29 & 88.01 & 85.65 & 99.83 \\
+BERT & 97.21 & 98.53 & 99.16 & 98.69 & 93.65 & 98.93 & 87.93 & 84.95 & 98.65 \\
+BERT + CNN (no vowels) & 97.28 & 98.63 & 99.12 & 98.89 & 93.63 & 99.11 & 88.74 & 84.90 & 98.43 \\
+BERT + CNN & 97.34 & 99.00 & 99.23 & 98.96 & 95.97 & 99.35 & 89.84 & 89.48 & 99.31 \\
+\bottomrule
+\end{tabular}
+\caption{\textit{Test accuracy per morphological feature (\%), counted only over segments whose gold tag carries the feature. Neural models: mean over seeds 0--2; the largest standard deviation across seeds is 2.9 (BiLSTM-CRF + CNN, voice). The BiLSTM ablations (no CNN, no CRF) appear only in Table~\ref{tab:app-seeds} because their per-segment seed-0 predictions were not saved.}}
+\label{tab:app-perfeat}
+\end{table*}
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcc}
+\toprule
+Model / seed & Full tag & Unseen \\
+\midrule
+\multicolumn{3}{l}{\textit{BiLSTM-CRF (no CNN)}} \\
+\quad 0$^\dagger$ & 88.51 & 31.06 \\
+\quad 1 & 88.47 & 29.82 \\
+\quad 2 & 88.05 & 30.99 \\
+\quad Mean $\pm$ std & 88.34 $\pm$ 0.3 & 30.62 $\pm$ 0.7 \\
+\midrule
+\multicolumn{3}{l}{\textit{BiLSTM-CRF + CNN}} \\
+\quad 0 & 93.52 & 69.70 \\
+\quad 1 & 93.15 & 67.70 \\
+\quad 2 & 92.34 & 65.15 \\
+\quad Mean $\pm$ std & 93.00 $\pm$ 0.6 & 67.52 $\pm$ 2.3 \\
+\midrule
+\multicolumn{3}{l}{\textit{BiLSTM + CNN (no CRF)}} \\
+\quad 0$^\dagger$ & 93.20 & 70.66 \\
+\quad 1 & 92.93 & 66.18 \\
+\quad 2 & 92.91 & 68.60 \\
+\quad Mean $\pm$ std & 93.01 $\pm$ 0.2 & 68.48 $\pm$ 2.2 \\
+\midrule
+\multicolumn{3}{l}{\textit{BERT}} \\
+\quad 0 & 93.76 & 72.18 \\
+\quad 1 & 93.52 & 71.35 \\
+\quad 2 & 93.35 & 71.76 \\
+\quad Mean $\pm$ std & 93.54 $\pm$ 0.2 & 71.76 $\pm$ 0.4 \\
+\midrule
+\multicolumn{3}{l}{\textit{BERT + CNN (no vowels)}} \\
+\quad 0 & 93.84 & 72.66 \\
+\quad 1 & 93.44 & 71.90 \\
+\quad 2 & 93.80 & 72.80 \\
+\quad Mean $\pm$ std & 93.69 $\pm$ 0.2 & 72.45 $\pm$ 0.5 \\
+\midrule
+\multicolumn{3}{l}{\textit{BERT + CNN}} \\
+\quad 0 & 94.92 & 78.31 \\
+\quad 1 & 95.01 & 78.44 \\
+\quad 2 & 94.80 & 77.75 \\
+\quad Mean $\pm$ std & 94.91 $\pm$ 0.1 & 78.17 $\pm$ 0.4 \\
+\bottomrule
+\end{tabular}
+\caption{\textit{Test full-tag and unseen-form accuracy (\%) for each seed of the neural models. Std is the sample standard deviation over the three seeds. $^\dagger$Taken from the per-seed results logged during training; the per-segment predictions of these runs were not saved.}}
+\label{tab:app-seeds}
+\end{table}
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrccccccccc}
+\toprule
+Model & Errors & POS & Person & Gender & Number & Case & Aspect & Mood & Voice & State \\
+\midrule
+Lookup & 3,226 & 51.9 & 30.8 & 20.2 & 30.2 & 17.9 & 14.8 & 10.0 & 8.8 & 0.1 \\
+HMM & 3,040 & 44.4 & 25.8 & 27.0 & 31.5 & 32.8 & 20.6 & 8.2 & 14.1 & 8.7 \\
+CRF & 1,633 & 51.3 & 14.8 & 19.2 & 22.7 & 16.7 & 6.7 & 4.7 & 11.9 & 0.6 \\
+BiLSTM-CRF + CNN & 1,505 & 53.1 & 13.0 & 20.7 & 26.7 & 19.7 & 8.1 & 6.1 & 12.3 & 1.1 \\
+BERT & 1,388 & 43.3 & 8.9 & 13.0 & 12.7 & 25.7 & 3.6 & 5.7 & 11.1 & 5.5 \\
+BERT + CNN (no vowels) & 1,356 & 43.1 & 8.5 & 13.3 & 11.7 & 26.2 & 3.0 & 5.2 & 11.0 & 5.3 \\
+BERT + CNN & 1,094 & 52.3 & 7.8 & 13.9 & 12.9 & 20.8 & 2.8 & 5.5 & 8.9 & 2.4 \\
+\bottomrule
+\end{tabular}
+\caption{\textit{Full-tag test errors and the percentage of them in which gold and predicted tags disagree on each feature (a feature present in one tag and absent in the other counts as a disagreement; POS is the first tag field). One error can involve several features, so rows do not sum to 100. Neural models: averaged over seeds 0--2. The BiLSTM ablations (no CNN, no CRF) appear only in Table~\ref{tab:app-seeds} because their per-segment seed-0 predictions were not saved.}}
+\label{tab:app-errshare}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llr@{\hspace{1.2em}}c@{\hspace{1.2em}}llr}
+\toprule
+Gold & Predicted & $n$ &  & Gold & Predicted & $n$ \\
+\midrule
+\multicolumn{3}{l}{\textbf{Lookup}} & & \multicolumn{3}{l}{\textbf{BiLSTM-CRF + CNN}} \\
+\texttt{PRON\textbar{}2\textbar{}M\textbar{}P} & \texttt{PRON\textbar{}3\textbar{}M\textbar{}P} & 256 & & \texttt{REM} & \texttt{CONJ} & 108.0 \\
+\texttt{EMPH} & \texttt{P} & 152 & & \texttt{CONJ} & \texttt{REM} & 87.3 \\
+\texttt{REM} & \texttt{CONJ} & 122 & & \texttt{RSLT} & \texttt{REM} & 44.0 \\
+\texttt{NEG} & \texttt{REL} & 114 & & \texttt{N\textbar{}M\textbar{}ACC} & \texttt{N\textbar{}M\textbar{}NOM} & 19.3 \\
+\texttt{CONJ} & \texttt{REM} & 99 & & \texttt{NEG} & \texttt{REL} & 17.7 \\
+\midrule
+\multicolumn{3}{l}{\textbf{HMM}} & & \multicolumn{3}{l}{\textbf{BERT}} \\
+\texttt{REM} & \texttt{CONJ} & 136 & & \texttt{REM} & \texttt{CONJ} & 98.0 \\
+\texttt{CONJ} & \texttt{REM} & 87 & & \texttt{CONJ} & \texttt{REM} & 90.7 \\
+\texttt{NEG} & \texttt{REL} & 64 & & \texttt{N\textbar{}M\textbar{}NOM} & \texttt{N\textbar{}M\textbar{}ACC} & 33.3 \\
+\texttt{RSLT} & \texttt{REM} & 46 & & \texttt{N\textbar{}M\textbar{}GEN} & \texttt{N\textbar{}M\textbar{}GEN\textbar{}INDEF} & 33.0 \\
+\texttt{NEG} & \texttt{PRO} & 37 & & \texttt{V\textbar{}2\textbar{}D\textbar{}IMPF} & \texttt{V\textbar{}2\textbar{}M\textbar{}S\textbar{}IMPF} & 31.0 \\
+\midrule
+\multicolumn{3}{l}{\textbf{CRF}} & & \multicolumn{3}{l}{\textbf{BERT + CNN}} \\
+\texttt{REM} & \texttt{CONJ} & 131 & & \texttt{REM} & \texttt{CONJ} & 97.0 \\
+\texttt{CONJ} & \texttt{REM} & 85 & & \texttt{CONJ} & \texttt{REM} & 87.0 \\
+\texttt{RSLT} & \texttt{REM} & 42 & & \texttt{V\textbar{}2\textbar{}D\textbar{}IMPF} & \texttt{V\textbar{}2\textbar{}M\textbar{}S\textbar{}IMPF} & 31.0 \\
+\texttt{N\textbar{}M\textbar{}P\textbar{}GEN} & \texttt{N\textbar{}M\textbar{}GEN} & 40 & & \texttt{REM} & \texttt{RSLT} & 19.7 \\
+\texttt{PRON\textbar{}2\textbar{}D} & \texttt{PRON\textbar{}3\textbar{}M\textbar{}D} & 34 & & \texttt{RSLT} & \texttt{REM} & 17.0 \\
+\bottomrule
+\end{tabular}
+\caption{\textit{Five most frequent full-tag confusions (gold $\rightarrow$ predicted) on test. For neural models $n$ is the mean count per seed over seeds 0--2.}}
+\label{tab:app-confusions}
+\end{table*}
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lcc}
+\toprule
+Learning rate & BERT & BERT + CNN \\
+\midrule
+$2\times10^{-5}$ & 92.86 (4) & 94.31 (4) \\
+$3\times10^{-5}$ & 93.31 (5) & 94.41 (4) \\
+$5\times10^{-5}$ & 93.49 (5) & 94.44 (5) \\
+\bottomrule
+\end{tabular}
+\caption{\textit{BERT tuning: dev full-tag accuracy (\%) at the best of 5 epochs for each learning rate (best epoch in parentheses), seed 0.}}
+\label{tab:app-tuning}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/appendix_learning_curves.png}
+\caption{\textit{Dev full-tag accuracy by training epoch (seed 0). Both BERT curves use the selected learning rate of $5\times10^{-5}$.}}
+\label{fig:app-curves}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\begin{tabular}{lccccc}
+\toprule
+& \multicolumn{5}{c}{Training count of the segment form} \\
+\cmidrule(lr){2-6}
+Model & 0 (unseen) & 1 & 2--5 & 6--20 & $>$20 \\
+\midrule
+Lookup & 28.31 & 85.79 & 87.14 & 86.04 & 89.85 \\
+HMM & 20.87 & 25.93 & 90.34 & 89.03 & 93.78 \\
+CRF & 59.92 & 86.21 & 90.00 & 92.92 & 95.85 \\
+BiLSTM-CRF + CNN & 67.52 & 77.24 & 90.36 & 93.55 & 96.26 \\
+BERT & 71.76 & 86.80 & 91.25 & 92.02 & 96.29 \\
+BERT + CNN (no vowels) & 72.45 & 87.22 & 91.02 & 92.78 & 96.33 \\
+BERT + CNN & 78.17 & 91.49 & 93.92 & 94.24 & 96.80 \\
+\midrule
+Test segments & 1,452 & 725 & 1,470 & 2,134 & 15,720 \\
+\bottomrule
+\end{tabular}
+\caption{\textit{Test full-tag accuracy (\%) by how often the segment's form occurs in the training set. Neural models: mean over seeds 0--2. The BiLSTM ablations (no CNN, no CRF) appear only in Table~\ref{tab:app-seeds} because their per-segment seed-0 predictions were not saved.}}
+\label{tab:app-freq}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/appendix_freq_buckets.png}
+\caption{\textit{Test full-tag accuracy by training count of the segment form (data in Table~\ref{tab:app-freq}). Neural models: mean over seeds 0--2.}}
+\label{fig:app-freq}
+\end{figure*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/appendix_tag_distribution.png}
+\caption{\textit{Training-set frequency of all 386 full tags, sorted in descending order (log scale). 168 tags have fewer than 10 training examples (shaded; dashed line at 10).}}
+\label{fig:app-tags}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrccccc}
+\toprule
+POS & $n$ & Lookup & CRF & \shortstack{BiLSTM\\+ CNN} & BERT & \shortstack{BERT\\+ CNN} \\
+\midrule
+\texttt{N} & 4,332 & 82.41 & 86.17 & 86.70 & 88.37 & 92.11 \\
+\texttt{PRON} & 3,988 & 91.27 & 98.47 & 98.84 & 98.68 & 99.56 \\
+\texttt{V} & 3,235 & 73.04 & 92.24 & 93.52 & 91.59 & 93.77 \\
+\texttt{P} & 2,208 & 97.51 & 99.86 & 99.82 & 99.70 & 99.85 \\
+\texttt{CONJ} & 1,604 & 93.64 & 94.26 & 93.97 & 93.77 & 94.01 \\
+\texttt{DET} & 1,496 & 100.00 & 100.00 & 99.87 & 99.96 & 100.00 \\
+\texttt{PN} & 623 & 92.62 & 92.62 & 90.21 & 92.72 & 93.42 \\
+\texttt{REL} & 615 & 99.84 & 95.93 & 95.56 & 96.31 & 96.42 \\
+\bottomrule
+\end{tabular}
+\caption{\textit{Test full-tag accuracy (\%) on segments of the eight most frequent gold parts of speech ($n$ = test segments). BiLSTM + CNN is the BiLSTM-CRF with character CNN. Neural models: mean over seeds 0--2. The BiLSTM ablations (no CNN, no CRF) appear only in Table~\ref{tab:app-seeds} because their per-segment seed-0 predictions were not saved.}}
+\label{tab:app-pos}
+\end{table}
